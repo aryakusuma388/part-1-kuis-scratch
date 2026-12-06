@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScratchQuest KKA — Kuis Interaktif Koding Block Scratch</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brand-logo-trigger" style="user-select:none;">
+        <div class="brand-logo" aria-hidden="true">🧩</div>
+        <div>
+          <h1 class="brand-title">ScratchQuest KKA</h1>
+          <p class="brand-sub">Mapel: Koding dan Kecerdasan Artifisial</p>
+        </div>
+      </div>
+
+      <nav class="topbar-actions" aria-label="Navigasi Mode">
+        <button type="button" class="nav-pill active" id="nav-student-btn">🎮 Mode Siswa</button>
+        <button type="button" class="nav-pill" id="sound-toggle-btn" title="Aktifkan/Matikan Efek Suara">🔊 Suara: Aktif</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== 1. HALAMAN INPUT NAMA & KELAS ==================== -->
+    <section id="view-login" class="card">
+      <div class="hero-grid">
+        <div>
+          <span class="subject-chip">📘 Koding dan Kecerdasan Artifisial</span>
+          <h2 class="hero-title">Misi Blok Scratch: Petualangan 30 Soal + Mini-Game!</h2>
+          <p class="hero-desc">
+            Uji pemahamanmu tentang pemrograman visual <strong>Scratch</strong>—mulai dari blok gerak, koordinat, perulangan, sensor, variabel, debugging, hingga integrasi <strong>Kecerdasan Artifisial (AI)</strong> sambil bermain mini-game seru!
+          </p>
+
+          <div class="feature-pills">
+            <div class="feature-pill">🧩 <span>30 Soal Blok Visual Asli</span></div>
+            <div class="feature-pill">🕹️ <span>5 Babak Mini-Game Interaktif</span></div>
+            <div class="feature-pill">🔥 <span>Kombo Streak &amp; Power-Up AI</span></div>
+            <div class="feature-pill">📊 <span>Skor Otomatis &amp; Laporan Guru</span></div>
+          </div>
+
+          <div class="sb-workspace" aria-hidden="true">
+            <div class="sb-block sb-hat sb-cat-events">
+              <div class="sb-row"><span class="sb-label">ketika</span> <span class="sb-input">Kuis</span> <span class="sb-label">dimulai</span></div>
+            </div>
+            <div class="sb-block sb-stack sb-cat-motion">
+              <div class="sb-row"><span class="sb-label">gerak</span> <span class="sb-input">30</span> <span class="sb-label">misi Scratch</span></div>
+            </div>
+            <div class="sb-block sb-stack sb-cat-ai">
+              <div class="sb-row"><span class="sb-label">aktifkan</span> <span class="sb-dropdown">Kecerdasan Artifisial ▾</span></div>
+            </div>
+          </div>
+        </div>
+
+        <form id="student-form" class="card" style="box-shadow:none; background:#f8fafc;">
+          <h3 style="margin:0 0 14px; font-size:20px; font-weight:900;">Data Identitas Siswa</h3>
+
+          <div class="form-group">
+            <label class="form-label" for="student-name">Nama Lengkap Siswa</label>
+            <input id="student-name" class="input" type="text" placeholder="Contoh: Raka Pratama" maxlength="60" required />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="student-class-select">Kelas</label>
+            <select id="student-class-select" class="select">
+              <option value="">-- Pilih Kelas --</option>
+              <option value="VII-A">VII-A</option>
+              <option value="VII-B">VII-B</option>
+              <option value="VII-C">VII-C</option>
+              <option value="VIII-A">VIII-A</option>
+              <option value="VIII-B">VIII-B</option>
+              <option value="IX-A">IX-A</option>
+              <option value="X-1">X-1</option>
+              <option value="X-2">X-2</option>
+              <option value="XI-1">XI-1</option>
+              <option value="CUSTOM">Lainnya (Ketik manual)...</option>
+            </select>
+          </div>
+
+          <div class="form-group hidden" id="custom-class-wrap">
+            <label class="form-label" for="student-class-custom">Tulis Nama Kelas</label>
+            <input id="student-class-custom" class="input" type="text" placeholder="Contoh: X-RPL-1" maxlength="30" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Pilih Karakter Sprite Kamu</label>
+            <div id="avatar-selector" class="avatar-grid"></div>
+          </div>
+
+          <p id="login-error" class="error-msg hidden"></p>
+
+          <button type="submit" class="btn btn-primary" style="width:100%; margin-top:6px;">
+            🚩 Mulai Kuis &amp; Game Sekarang!
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== 2. HALAMAN KUIS & GAME ==================== -->
+    <section id="view-quiz" class="hidden">
+      <div class="hud-bar">
+        <div class="hud-student">
+          <div id="hud-avatar" class="hud-avatar"></div>
+          <div>
+            <div id="hud-name" style="font-weight:900; font-size:15px;">Siswa</div>
+            <div id="hud-class" style="font-size:12px; font-weight:700; color:var(--muted);">Kelas</div>
+          </div>
+        </div>
+
+        <div class="hud-stats">
+          <div class="stat-badge">📝 Soal <span id="hud-progress">1/30</span></div>
+          <div class="stat-badge" id="hud-streak-badge">🔥 Kombo <span id="hud-streak">0</span></div>
+          <div class="stat-badge">⚡ <span id="hud-xp">0</span> XP</div>
+          <div class="stat-badge">⏱️ <span id="hud-timer">00:00</span></div>
+        </div>
+      </div>
+
+      <div class="quest-map">
+        <div class="quest-map-top">
+          <span>🗺️ Peta Petualangan Scratch (30 Soal • Bintang = Mini-Game Bonus XP!)</span>
+          <span id="quest-percent">0%</span>
+        </div>
+        <div id="quest-tiles" class="quest-tiles"></div>
+      </div>
+
+      <!-- Kontainer Soal Aktif -->
+      <div id="question-stage" class="card">
+        <div class="quiz-meta-row">
+          <span id="q-topic" class="topic-badge">Topik</span>
+          <div class="powerup-bar">
+            <button type="button" class="powerup-btn" id="pu-5050" title="Hapus 2 jawaban salah">🔍 50:50 (<span id="pu-5050-count">2</span>)</button>
+            <button type="button" class="powerup-btn" id="pu-hint" title="Tampilkan petunjuk AI">💡 Petunjuk AI (<span id="pu-hint-count">3</span>)</button>
+            <button type="button" class="powerup-btn" id="pu-double" title="Gandakan XP soal ini">⚡ 2x XP (<span id="pu-double-count">2</span>)</button>
+          </div>
+        </div>
+
+        <h3 id="q-text" class="question-text"></h3>
+        <div id="q-blocks"></div>
+        <div id="q-hint" class="hint-box hidden"></div>
+        <div id="q-options" class="options-grid"></div>
+        <div id="q-feedback" class="hidden"></div>
+      </div>
+
+      <!-- Kontainer Mini-Game -->
+      <div id="minigame-stage" class="hidden"></div>
+    </section>
+
+    <!-- ==================== 3. HALAMAN HASIL SKOR ==================== -->
+    <section id="view-results" class="card hidden">
+      <div class="result-hero">
+        <div class="score-circle" id="res-circle">
+          <div class="score-num" id="res-score">0</div>
+          <div class="score-label">NILAI AKHIR</div>
+        </div>
+        <div>
+          <span class="subject-chip" id="res-predicate">Predikat</span>
+          <h2 style="margin:4px 0 6px; font-size:26px; font-weight:900;">Selamat, <span id="res-name">Siswa</span>!</h2>
+          <p style="margin:0 0 12px; color:var(--muted); font-weight:700;" id="res-meta">
+            Kelas • Mapel Koding dan Kecerdasan Artifisial
+          </p>
+          <div class="no-print" style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="res-print-btn">🖨️ Cetak / Simpan PDF</button>
+            <button type="button" class="btn btn-success btn-sm" id="res-retry-btn">🔄 Main &amp; Kuis Lagi</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-val" id="res-correct">0/30</div><div class="kpi-lbl">Jawaban Benar</div></div>
+        <div class="kpi-box"><div class="kpi-val" id="res-xp">0 XP</div><div class="kpi-lbl">Total Skor Game</div></div>
+        <div class="kpi-box"><div class="kpi-val" id="res-streak">0x</div><div class="kpi-lbl">Kombo Tertinggi</div></div>
+        <div class="kpi-box"><div class="kpi-val" id="res-duration">00:00</div><div class="kpi-lbl">Waktu Pengerjaan</div></div>
+      </div>
+
+      <h3 style="margin:0 0 12px; font-weight:900;">📊 Penguasaan per Bab (Koding &amp; AI)</h3>
+      <div id="res-topic-bars" class="topic-bars"></div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h3 style="margin:0; font-weight:900;">📝 Pembahasan 30 Soal</h3>
+        <select id="res-review-filter" class="select" style="width:auto; font-size:13px; padding:7px 12px;">
+          <option value="all">Tampilkan Semua (30)</option>
+          <option value="wrong">Hanya yang Salah</option>
+          <option value="correct">Hanya yang Benar</option>
+        </select>
+      </div>
+      <div id="res-review-list" class="review-list"></div>
+    </section>
+
+    <!-- ==================== 4. HALAMAN GURU (TINJAU HASIL SISWA) ==================== -->
+    <section id="view-teacher" class="card hidden">
+      <!-- Gate PIN Guru -->
+      <div id="teacher-pin-gate" style="max-width:420px; margin:20px auto; text-align:center;">
+        <div style="font-size:42px; margin-bottom:8px;">👩‍🏫</div>
+        <h2 style="margin:0 0 8px; font-weight:900;">Panel Peninjauan Guru</h2>
+        <p style="margin:0 0 16px; color:var(--muted); font-size:14px;">
+          Masukkan 4 digit PIN Guru untuk meninjau hasil skor, analisis soal, dan detail jawaban setiap siswa.
+        </p>
+        <form id="teacher-pin-form" style="display:flex; gap:8px;">
+          <input id="teacher-pin-input" class="input" type="password" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="4 digit PIN" required />
+          <button type="submit" class="btn btn-primary">Masuk</button>
+        </form>
+        <p id="teacher-pin-error" class="error-msg hidden">PIN salah! Masukkan 4 digit PIN guru yang benar.</p>
+      </div>
+
+      <!-- Konten Dashboard Guru -->
+      <div id="teacher-dashboard" class="hidden">
+        <div class="teacher-toolbar">
+          <div>
+            <span class="subject-chip">👩‍🏫 Dashboard Guru • Mapel Koding dan Kecerdasan Artifisial</span>
+            <h2 style="margin:4px 0 0; font-weight:900;">Laporan &amp; Tinjauan Hasil Kerja Siswa</h2>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="t-refresh-btn">🔄 Segarkan</button>
+            <button type="button" class="btn btn-warning btn-sm" id="t-seed-btn">✨ Muat Contoh Data</button>
+            <button type="button" class="btn btn-success btn-sm" id="t-export-csv-btn">📥 Ekspor CSV</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box"><div class="kpi-val" id="t-total-students">0</div><div class="kpi-lbl">Total Siswa</div></div>
+          <div class="kpi-box"><div class="kpi-val" id="t-avg-score">0</div><div class="kpi-lbl">Rata-Rata Nilai</div></div>
+          <div class="kpi-box"><div class="kpi-val" id="t-high-score">0</div><div class="kpi-lbl">Nilai Tertinggi</div></div>
+          <div class="kpi-box"><div class="kpi-val" id="t-pass-rate">0%</div><div class="kpi-lbl">Ketuntasan (KKM 75)</div></div>
+        </div>
+
+        <div id="t-hardest-box" class="card hidden" style="padding:16px; margin-bottom:18px; background:#fffbeb; border-color:#fde68a; box-shadow:none;">
+          <h4 style="margin:0 0 8px; font-weight:900; color:#92400e;">⚠️ Soal yang Perlu Perhatian (Akurasi Terendah)</h4>
+          <div id="t-hardest-list" style="display:grid; gap:6px; font-size:13px;"></div>
+        </div>
+
+        <div class="teacher-toolbar">
+          <div class="teacher-filters">
+            <input id="t-search" class="input" style="max-width:250px;" type="search" placeholder="Cari nama siswa..." />
+            <select id="t-class-filter" class="select" style="max-width:170px;">
+              <option value="ALL">Semua Kelas</option>
+            </select>
+            <select id="t-sort" class="select" style="max-width:190px;">
+              <option value="newest">Urutkan: Terbaru</option>
+              <option value="highest">Nilai Tertinggi</option>
+              <option value="lowest">Nilai Terendah</option>
+              <option value="name">Nama (A–Z)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Siswa</th>
+                <th>Kelas</th>
+                <th>Benar</th>
+                <th>Nilai</th>
+                <th>Skor XP</th>
+                <th>Durasi</th>
+                <th>Status</th>
+                <th>Waktu</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="t-table-body"></tbody>
+          </table>
+        </div>
+        <p id="t-empty-msg" class="hidden" style="text-align:center; padding:24px; color:var(--muted); font-weight:700;">
+          Belum ada siswa yang mengumpulkan kuis. Siswa dapat mengerjakan di "Mode Siswa", atau klik "Muat Contoh Data" untuk simulasi.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Tinjau Detail Jawaban Siswa (Guru) -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-title" style="margin:0; font-weight:900;">Detail Hasil Kerja Siswa</h3>
+          <p id="modal-subtitle" style="margin:2px 0 0; font-size:13px; color:var(--muted); font-weight:700;"></p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close-btn">✕ Tutup</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
