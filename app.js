@@ -3,7 +3,9 @@ import { renderScratchBlocks, AVATARS } from "./blocks.js";
 import { soundFX, mountBlockCatcherGame, mountSpriteMazeGame } from "./minigames.js";
 
 const STORAGE_KEY = "scratchquest_kka_submissions_v1";
+const SESSION_KEY = "scratchquest_kka_active_session_v1";
 const TEACHER_PIN = "0110";
+const QUESTION_TIME_LIMIT = 60; // 1 menit per soal
 const LETTERS = ["A", "B", "C", "D"];
 
 // ================= STATE =================
@@ -12,6 +14,7 @@ const state = {
   teacherUnlocked: false,
   selectedAvatarId: AVATARS[0].id,
   student: null, // { name, className, avatarId }
+  quizQuestions: [...QUESTIONS],
   currentIndex: 0,
   answers: [], // [{ questionId, chosenIndex, correctIndex, isCorrect, topic }]
   xp: 0,
@@ -25,6 +28,9 @@ const state = {
   startTimeMs: 0,
   elapsedSec: 0,
   timerInterval: null,
+  questionDeadlineMs: 0,
+  questionTimerInterval: null,
+  autoAdvanceTimeout: null,
   activeMiniGameCleanup: null,
   lastSubmission: null,
   submissions: []
@@ -82,7 +88,58 @@ function getPredicate(score) {
   return "🧩 Perlu Latihan Lagi";
 }
 
+function persistSession() {
+  try {
+    if (state.view === "login") {
+      sessionStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+      view: state.view,
+      student: state.student,
+      quizQuestions: state.quizQuestions,
+      currentIndex: state.currentIndex,
+      answers: state.answers,
+      xp: state.xp,
+      minigameXp: state.minigameXp,
+      streak: state.streak,
+      maxStreak: state.maxStreak,
+      powerups: state.powerups,
+      currentAnswered: state.currentAnswered,
+      doubleActive: state.doubleActive,
+      eliminatedIndices: state.eliminatedIndices,
+      startTimeMs: state.startTimeMs,
+      questionDeadlineMs: state.questionDeadlineMs,
+      lastSubmission: state.lastSubmission,
+      miniGameActive: Boolean(state.miniGameActive)
+    }));
+  } catch {
+    // Keep the current session usable when browser storage is unavailable.
+  }
+}
+
+function readSavedSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function stopQuestionTimer() {
+  if (state.questionTimerInterval) {
+    clearInterval(state.questionTimerInterval);
+    state.questionTimerInterval = null;
+  }
+  if (state.autoAdvanceTimeout) {
+    clearTimeout(state.autoAdvanceTimeout);
+    state.autoAdvanceTimeout = null;
+  }
+}
+
 function cleanupQuizRuntime() {
+  stopQuestionTimer();
   if (state.timerInterval) {
     clearInterval(state.timerInterval);
     state.timerInterval = null;
@@ -101,6 +158,7 @@ function switchView(name) {
     state.teacherUnlocked = false;
   }
   state.view = name;
+  persistSession();
   Object.entries(views).forEach(([k, el]) => {
     el.classList.toggle("hidden", k !== name);
   });
@@ -184,8 +242,6 @@ async function deleteSubmission(id) {
 function initLoginView() {
   const avatarContainer = document.getElementById("avatar-selector");
   const classSelect = document.getElementById("student-class-select");
-  const customWrap = document.getElementById("custom-class-wrap");
-  const customInput = document.getElementById("student-class-custom");
   const form = document.getElementById("student-form");
   const errEl = document.getElementById("login-error");
 
@@ -210,19 +266,13 @@ function initLoginView() {
 
   renderAvatars();
 
-  classSelect.addEventListener("change", () => {
-    const isCustom = classSelect.value === "CUSTOM";
-    customWrap.classList.toggle("hidden", !isCustom);
-    if (isCustom) customInput.focus();
-  });
-
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     errEl.classList.add("hidden");
 
     const name = document.getElementById("student-name").value.trim();
     const classSel = classSelect.value;
-    const className = classSel === "CUSTOM" ? customInput.value.trim() : classSel;
+    const className = classSel;
 
     if (!name || name.length < 2) {
       errEl.textContent = "Mohon masukkan nama lengkap siswa terlebih dahulu.";
@@ -230,7 +280,7 @@ function initLoginView() {
       return;
     }
     if (!className) {
-      errEl.textContent = "Mohon pilih atau ketik kelas siswa terlebih dahulu.";
+      errEl.textContent = "Mohon pilih kelas siswa terlebih dahulu.";
       errEl.classList.remove("hidden");
       return;
     }
@@ -243,9 +293,23 @@ function initLoginView() {
 // ================= QUIZ ENGINE =================
 const MILESTONE_INDICES = [4, 9, 14, 19, 24]; // After Q5, Q10, Q15, Q20, Q25
 
+function shuffleArray(items) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function getCurrentQuestion() {
+  return state.quizQuestions[state.currentIndex] || QUESTIONS[state.currentIndex];
+}
+
 function startQuiz(student) {
   cleanupQuizRuntime();
   state.student = student;
+  state.quizQuestions = shuffleArray(QUESTIONS);
   state.currentIndex = 0;
   state.answers = [];
   state.xp = 0;
@@ -258,6 +322,7 @@ function startQuiz(student) {
   state.eliminatedIndices = [];
   state.startTimeMs = Date.now();
   state.elapsedSec = 0;
+  state.miniGameActive = false;
 
   const av = getAvatar(student.avatarId);
   document.getElementById("hud-avatar").innerHTML = av.svg;
@@ -267,6 +332,7 @@ function startQuiz(student) {
   state.timerInterval = setInterval(() => {
     state.elapsedSec = Math.floor((Date.now() - state.startTimeMs) / 1000);
     document.getElementById("hud-timer").textContent = formatDuration(state.elapsedSec);
+    persistSession();
   }, 1000);
 
   switchView("quiz");
@@ -318,22 +384,115 @@ function updatePowerupButtons() {
   bDouble.classList.toggle("active", state.doubleActive);
 }
 
-function renderQuestionStage() {
+function updateQuestionTimerUI(remainingMs) {
+  const clampedMs = Math.max(0, remainingMs);
+  const sec = Math.ceil(clampedMs / 1000);
+  const pct = Math.max(0, Math.min(100, (clampedMs / (QUESTION_TIME_LIMIT * 1000)) * 100));
+
+  const pill = document.getElementById("q-timer-pill");
+  const textEl = document.getElementById("q-timer-text");
+  const fillEl = document.getElementById("q-timer-fill");
+
+  textEl.textContent = formatDuration(sec);
+  fillEl.style.width = `${pct}%`;
+
+  const stateCls = sec <= 10 ? "danger" : sec <= 20 ? "warn" : "";
+  pill.className = `q-timer-pill${stateCls ? " " + stateCls : ""}`;
+  fillEl.className = `q-timer-fill${stateCls ? " " + stateCls : ""}`;
+}
+
+function startQuestionTimer(deadlineMs = null) {
+  stopQuestionTimer();
+  state.questionDeadlineMs = deadlineMs || Date.now() + QUESTION_TIME_LIMIT * 1000;
+  persistSession();
+  updateQuestionTimerUI(state.questionDeadlineMs - Date.now());
+  if (state.questionDeadlineMs <= Date.now()) {
+    handleQuestionTimeout();
+    return;
+  }
+
+  state.questionTimerInterval = setInterval(() => {
+    const remainingMs = state.questionDeadlineMs - Date.now();
+    updateQuestionTimerUI(remainingMs);
+    if (remainingMs <= 0) {
+      handleQuestionTimeout();
+    }
+  }, 250);
+}
+
+function handleQuestionTimeout() {
+  if (state.currentAnswered) return;
+  stopQuestionTimer();
+  updateQuestionTimerUI(0);
+
+  const q = getCurrentQuestion();
+  state.currentAnswered = true;
+  state.streak = 0;
+  soundFX.playWrong();
+
+  state.answers.push({
+    questionId: q.id,
+    topic: q.topic,
+    chosenIndex: -1,
+    correctIndex: q.correctIndex,
+    isCorrect: false,
+    timedOut: true
+  });
+  persistSession();
+
+  renderOptions(q, -1);
+  updateHud();
+  updatePowerupButtons();
+
+  const isMilestone = MILESTONE_INDICES.includes(state.currentIndex);
+  const isLast = state.currentIndex === QUESTIONS.length - 1;
+  const nextLabel = isLast
+    ? "🏁 Selesai & Lihat Skor"
+    : isMilestone
+    ? "🕹️ Lanjut ke Mini-Game Bonus!"
+    : "Soal Berikutnya ➡️";
+
+  const fbEl = document.getElementById("q-feedback");
+  fbEl.className = "feedback-banner bad";
+  fbEl.innerHTML = `
+    <div style="flex:1; min-width:220px;">
+      <div style="font-weight:900; font-size:15px; margin-bottom:4px;">
+        ⏰ Waktu Habis (1 Menit)! — Jawaban benar: ${LETTERS[q.correctIndex]}
+      </div>
+      <div style="font-size:13px; font-weight:600;">${escapeHtml(q.explanation)} <em>(Otomatis lanjut dalam 3 detik...)</em></div>
+    </div>
+    <button type="button" class="btn btn-primary" id="next-step-btn">${nextLabel}</button>
+  `;
+
+  document.getElementById("next-step-btn").addEventListener("click", () => {
+    soundFX.playClick();
+    advanceAfterQuestion();
+  });
+
+  state.autoAdvanceTimeout = setTimeout(() => {
+    advanceAfterQuestion();
+  }, 3000);
+}
+
+function renderQuestionStage({ restoring = false } = {}) {
   const qStage = document.getElementById("question-stage");
   const mgStage = document.getElementById("minigame-stage");
   qStage.classList.remove("hidden");
   mgStage.classList.add("hidden");
   mgStage.innerHTML = "";
 
-  const q = QUESTIONS[state.currentIndex];
-  state.currentAnswered = false;
-  state.doubleActive = false;
-  state.eliminatedIndices = [];
+  const q = getCurrentQuestion();
+  const savedAnswer = restoring ? state.answers[state.currentIndex] : null;
+  if (!restoring) {
+    state.currentAnswered = false;
+    state.doubleActive = false;
+    state.eliminatedIndices = [];
+  }
 
   updateHud();
 
   document.getElementById("q-topic").textContent = `Bab: ${q.topic}`;
-  document.getElementById("q-text").textContent = `${q.id}. ${q.question}`;
+  document.getElementById("q-text").textContent = `${state.currentIndex + 1}. ${q.question}`;
   document.getElementById("q-blocks").innerHTML = renderScratchBlocks(q.blocks);
 
   const hintEl = document.getElementById("q-hint");
@@ -344,8 +503,36 @@ function renderQuestionStage() {
   fbEl.className = "hidden";
   fbEl.innerHTML = "";
 
-  renderOptions(q);
+  renderOptions(q, savedAnswer?.chosenIndex ?? null);
   updatePowerupButtons();
+  if (savedAnswer) {
+    state.currentAnswered = true;
+    renderOptions(q, savedAnswer.chosenIndex);
+    updatePowerupButtons();
+    const isCorrect = savedAnswer.isCorrect;
+    const fbEl = document.getElementById("q-feedback");
+    const nextLabel = state.currentIndex === QUESTIONS.length - 1
+      ? "🏁 Selesai & Lihat Skor"
+      : MILESTONE_INDICES.includes(state.currentIndex)
+      ? "🕹️ Lanjut ke Mini-Game Bonus!"
+      : "Soal Berikutnya ➡️";
+    fbEl.className = `feedback-banner ${isCorrect ? "ok" : "bad"}`;
+    fbEl.innerHTML = `
+      <div style="flex:1; min-width:220px;">
+        <div style="font-weight:900; font-size:15px; margin-bottom:4px;">
+          ${savedAnswer.timedOut ? `⏰ Waktu Habis — Jawaban benar: ${LETTERS[q.correctIndex]}` : isCorrect ? "✅ Tepat Sekali!" : `❌ Kurang Tepat — Jawaban benar: ${LETTERS[q.correctIndex]}`}
+        </div>
+        <div style="font-size:13px; font-weight:600;">${escapeHtml(q.explanation)}</div>
+      </div>
+      <button type="button" class="btn btn-primary" id="next-step-btn">${nextLabel}</button>
+    `;
+    document.getElementById("next-step-btn").addEventListener("click", () => advanceAfterQuestion());
+    if (state.miniGameActive && MILESTONE_INDICES.includes(state.currentIndex)) {
+      launchMiniGame(state.currentIndex);
+    }
+    return;
+  }
+  startQuestionTimer(restoring ? state.questionDeadlineMs : null);
 }
 
 function renderOptions(q, chosenIdx = null) {
@@ -379,7 +566,8 @@ function renderOptions(q, chosenIdx = null) {
 
 function handleAnswer(chosenIndex) {
   if (state.currentAnswered) return;
-  const q = QUESTIONS[state.currentIndex];
+  stopQuestionTimer();
+  const q = getCurrentQuestion();
   const isCorrect = chosenIndex === q.correctIndex;
   state.currentAnswered = true;
 
@@ -403,6 +591,7 @@ function handleAnswer(chosenIndex) {
     correctIndex: q.correctIndex,
     isCorrect
   });
+  persistSession();
 
   renderOptions(q, chosenIndex);
   updateHud();
@@ -435,6 +624,7 @@ function handleAnswer(chosenIndex) {
 }
 
 function advanceAfterQuestion() {
+  stopQuestionTimer();
   const idx = state.currentIndex;
   if (idx === QUESTIONS.length - 1) {
     finishQuiz();
@@ -448,10 +638,13 @@ function advanceAfterQuestion() {
   }
 
   state.currentIndex += 1;
+  persistSession();
   renderQuestionStage();
 }
 
 function launchMiniGame(milestoneIdx) {
+  state.miniGameActive = true;
+  persistSession();
   const qStage = document.getElementById("question-stage");
   const mgStage = document.getElementById("minigame-stage");
   qStage.classList.add("hidden");
@@ -462,11 +655,13 @@ function launchMiniGame(milestoneIdx) {
 
   const doneHandler = (bonusXp) => {
     state.activeMiniGameCleanup = null;
+    state.miniGameActive = false;
     if (bonusXp > 0) {
       state.xp += bonusXp;
       state.minigameXp += bonusXp;
     }
     state.currentIndex += 1;
+    persistSession();
     renderQuestionStage();
   };
 
@@ -489,12 +684,13 @@ function launchMiniGame(milestoneIdx) {
 function initPowerUps() {
   document.getElementById("pu-5050").addEventListener("click", () => {
     if (state.currentAnswered || state.powerups.fifty <= 0 || state.eliminatedIndices.length > 0) return;
-    const q = QUESTIONS[state.currentIndex];
+    const q = getCurrentQuestion();
     const wrongIndices = [0, 1, 2, 3].filter((i) => i !== q.correctIndex);
     // Shuffle and pick 2 wrong options
     wrongIndices.sort(() => Math.random() - 0.5);
     state.eliminatedIndices = wrongIndices.slice(0, 2);
     state.powerups.fifty -= 1;
+    persistSession();
     soundFX.playClick();
     renderOptions(q);
     updatePowerupButtons();
@@ -502,11 +698,12 @@ function initPowerUps() {
 
   document.getElementById("pu-hint").addEventListener("click", () => {
     if (state.currentAnswered || state.powerups.hint <= 0) return;
-    const q = QUESTIONS[state.currentIndex];
+    const q = getCurrentQuestion();
     const hintEl = document.getElementById("q-hint");
     hintEl.textContent = `💡 Petunjuk AI: ${q.hint}`;
     hintEl.classList.remove("hidden");
     state.powerups.hint -= 1;
+    persistSession();
     soundFX.playClick();
     updatePowerupButtons();
   });
@@ -515,6 +712,7 @@ function initPowerUps() {
     if (state.currentAnswered || state.powerups.double <= 0 || state.doubleActive) return;
     state.doubleActive = true;
     state.powerups.double -= 1;
+    persistSession();
     soundFX.playCatch();
     updatePowerupButtons();
   });
@@ -604,18 +802,22 @@ function renderReviewList(sub, filterMode) {
     .map((ans) => {
       const q = QUESTIONS.find((item) => item.id === ans.questionId);
       if (!q) return "";
-      const chosenTxt = q.options[ans.chosenIndex] || "-";
+      const isTimedOut = ans.timedOut || ans.chosenIndex < 0 || !q.options[ans.chosenIndex];
+      const chosenDisplay = isTimedOut
+        ? "⏰ Waktu Habis (Tidak dijawab)"
+        : `${LETTERS[ans.chosenIndex]}. ${q.options[ans.chosenIndex]}`;
       const correctTxt = q.options[q.correctIndex];
+      const orderNum = sub.answers.indexOf(ans) + 1;
       return `
         <div class="review-item ${ans.isCorrect ? "ok" : "bad"}">
           <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-            <strong>Soal ${q.id} • ${escapeHtml(q.topic)}</strong>
-            <span>${ans.isCorrect ? "✅ Benar" : "❌ Salah"}</span>
+            <strong>Soal ${orderNum} (Bank #${q.id}) • ${escapeHtml(q.topic)}</strong>
+            <span>${ans.isCorrect ? "✅ Benar" : isTimedOut ? "⏰ Waktu Habis" : "❌ Salah"}</span>
           </div>
           <p style="margin:0 0 8px; font-weight:700;">${escapeHtml(q.question)}</p>
           ${renderScratchBlocks(q.blocks)}
           <div style="font-size:13px; margin-top:8px;">
-            <div><strong>Jawaban Siswa:</strong> ${LETTERS[ans.chosenIndex] || "-"}. ${escapeHtml(chosenTxt)}</div>
+            <div><strong>Jawaban Siswa:</strong> ${escapeHtml(chosenDisplay)}</div>
             ${!ans.isCorrect ? `<div style="color:#15803d;"><strong>Kunci Jawaban:</strong> ${LETTERS[q.correctIndex]}. ${escapeHtml(correctTxt)}</div>` : ""}
             <div style="color:var(--muted); margin-top:4px;"><em>Pembahasan:</em> ${escapeHtml(q.explanation)}</div>
           </div>
@@ -840,18 +1042,21 @@ function openStudentDetailModal(sub) {
   const answersHtml = QUESTIONS.map((q) => {
     const ans = (sub.answers || []).find((a) => a.questionId === q.id);
     if (!ans) return "";
-    const chosenTxt = q.options[ans.chosenIndex] || "-";
+    const isTimedOut = ans.timedOut || ans.chosenIndex < 0 || !q.options[ans.chosenIndex];
+    const chosenDisplay = isTimedOut
+      ? "⏰ Waktu Habis (Tidak dijawab)"
+      : `${LETTERS[ans.chosenIndex]}. ${q.options[ans.chosenIndex]}`;
     const correctTxt = q.options[q.correctIndex];
     return `
       <div class="review-item ${ans.isCorrect ? "ok" : "bad"}">
         <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:4px;">
           <strong>Soal #${q.id} — ${escapeHtml(q.topic)}</strong>
-          <span>${ans.isCorrect ? "✅ Benar" : "❌ Salah"}</span>
+          <span>${ans.isCorrect ? "✅ Benar" : isTimedOut ? "⏰ Waktu Habis" : "❌ Salah"}</span>
         </div>
         <div style="font-weight:700; margin-bottom:6px;">${escapeHtml(q.question)}</div>
         ${renderScratchBlocks(q.blocks)}
         <div style="font-size:13px; margin-top:6px;">
-          <div><strong>Dipilih Siswa:</strong> ${LETTERS[ans.chosenIndex] || "-"}. ${escapeHtml(chosenTxt)}</div>
+          <div><strong>Dipilih Siswa:</strong> ${escapeHtml(chosenDisplay)}</div>
           ${!ans.isCorrect ? `<div style="color:#15803d;"><strong>Kunci Jawaban:</strong> ${LETTERS[q.correctIndex]}. ${escapeHtml(correctTxt)}</div>` : ""}
         </div>
       </div>
@@ -987,8 +1192,61 @@ function initGlobalNav() {
   });
 }
 
+async function restoreSession() {
+  const saved = readSavedSession();
+  if (!saved || !["quiz", "results", "teacher"].includes(saved.view)) return;
+
+  state.student = saved.student || null;
+  state.quizQuestions = Array.isArray(saved.quizQuestions) && saved.quizQuestions.length === QUESTIONS.length
+    ? saved.quizQuestions
+    : [...QUESTIONS];
+  state.currentIndex = Math.min(Math.max(0, Number(saved.currentIndex) || 0), QUESTIONS.length - 1);
+  state.answers = Array.isArray(saved.answers) ? saved.answers : [];
+  state.xp = Number(saved.xp) || 0;
+  state.minigameXp = Number(saved.minigameXp) || 0;
+  state.streak = Number(saved.streak) || 0;
+  state.maxStreak = Number(saved.maxStreak) || 0;
+  state.powerups = saved.powerups || { fifty: 2, hint: 3, double: 2 };
+  state.currentAnswered = Boolean(saved.currentAnswered);
+  state.doubleActive = Boolean(saved.doubleActive);
+  state.eliminatedIndices = Array.isArray(saved.eliminatedIndices) ? saved.eliminatedIndices : [];
+  state.startTimeMs = Number(saved.startTimeMs) || Date.now();
+  state.questionDeadlineMs = Number(saved.questionDeadlineMs) || 0;
+  state.lastSubmission = saved.lastSubmission || null;
+  state.miniGameActive = Boolean(saved.miniGameActive);
+
+  if (saved.view === "quiz" && state.student) {
+    const av = getAvatar(state.student.avatarId);
+    document.getElementById("hud-avatar").innerHTML = av.svg;
+    document.getElementById("hud-name").textContent = state.student.name;
+    document.getElementById("hud-class").textContent = `Kelas ${state.student.className}`;
+    state.elapsedSec = Math.floor((Date.now() - state.startTimeMs) / 1000);
+    state.timerInterval = setInterval(() => {
+      state.elapsedSec = Math.floor((Date.now() - state.startTimeMs) / 1000);
+      document.getElementById("hud-timer").textContent = formatDuration(state.elapsedSec);
+      persistSession();
+    }, 1000);
+    switchView("quiz");
+    renderQuestionStage({ restoring: true });
+    return;
+  }
+
+  if (saved.view === "results" && state.lastSubmission) {
+    renderResultsView(state.lastSubmission);
+    switchView("results");
+    return;
+  }
+
+  if (saved.view === "teacher") {
+    state.teacherUnlocked = false;
+    switchView("teacher");
+    await openTeacherDashboard();
+  }
+}
+
 initGlobalNav();
 initLoginView();
 initPowerUps();
 initTeacherView();
+restoreSession();
 loadSubmissions();

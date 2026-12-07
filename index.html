@@ -36,10 +36,10 @@
           </p>
 
           <div class="feature-pills">
-            <div class="feature-pill">🧩 <span>30 Soal Blok Visual Asli</span></div>
+            <div class="feature-pill">🧩 <span>30 Soal Acak Blok Visual</span></div>
+            <div class="feature-pill">⏱️ <span>Waktu 1 Menit / Soal</span></div>
             <div class="feature-pill">🕹️ <span>5 Babak Mini-Game Interaktif</span></div>
             <div class="feature-pill">🔥 <span>Kombo Streak &amp; Power-Up AI</span></div>
-            <div class="feature-pill">📊 <span>Skor Otomatis &amp; Laporan Guru</span></div>
           </div>
 
           <div class="sb-workspace" aria-hidden="true">
@@ -65,24 +65,19 @@
 
           <div class="form-group">
             <label class="form-label" for="student-class-select">Kelas</label>
-            <select id="student-class-select" class="select">
+            <select id="student-class-select" class="select" required>
               <option value="">-- Pilih Kelas --</option>
-              <option value="VII-A">VII-A</option>
-              <option value="VII-B">VII-B</option>
-              <option value="VII-C">VII-C</option>
-              <option value="VIII-A">VIII-A</option>
-              <option value="VIII-B">VIII-B</option>
-              <option value="IX-A">IX-A</option>
-              <option value="X-1">X-1</option>
-              <option value="X-2">X-2</option>
-              <option value="XI-1">XI-1</option>
-              <option value="CUSTOM">Lainnya (Ketik manual)...</option>
+              <option value="7-A">Kelas 7-A</option>
+              <option value="7-B">Kelas 7-B</option>
+              <option value="7-C">Kelas 7-C</option>
+              <option value="7-D">Kelas 7-D</option>
+              <option value="7-E">Kelas 7-E</option>
+              <option value="7-F">Kelas 7-F</option>
+              <option value="7-G">Kelas 7-G</option>
+              <option value="7-H">Kelas 7-H</option>
+              <option value="7-I">Kelas 7-I</option>
+              <option value="7-J">Kelas 7-J</option>
             </select>
-          </div>
-
-          <div class="form-group hidden" id="custom-class-wrap">
-            <label class="form-label" for="student-class-custom">Tulis Nama Kelas</label>
-            <input id="student-class-custom" class="input" type="text" placeholder="Contoh: X-RPL-1" maxlength="30" />
           </div>
 
           <div class="form-group">
@@ -129,12 +124,18 @@
       <!-- Kontainer Soal Aktif -->
       <div id="question-stage" class="card">
         <div class="quiz-meta-row">
-          <span id="q-topic" class="topic-badge">Topik</span>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span id="q-topic" class="topic-badge">Topik</span>
+            <span id="q-timer-pill" class="q-timer-pill" aria-live="polite">⏳ <span id="q-timer-text">01:00</span></span>
+          </div>
           <div class="powerup-bar">
             <button type="button" class="powerup-btn" id="pu-5050" title="Hapus 2 jawaban salah">🔍 50:50 (<span id="pu-5050-count">2</span>)</button>
             <button type="button" class="powerup-btn" id="pu-hint" title="Tampilkan petunjuk AI">💡 Petunjuk AI (<span id="pu-hint-count">3</span>)</button>
             <button type="button" class="powerup-btn" id="pu-double" title="Gandakan XP soal ini">⚡ 2x XP (<span id="pu-double-count">2</span>)</button>
           </div>
+        </div>
+        <div class="q-timer-track" aria-hidden="true">
+          <div id="q-timer-fill" class="q-timer-fill" style="width:100%"></div>
         </div>
 
         <h3 id="q-text" class="question-text"></h3>
