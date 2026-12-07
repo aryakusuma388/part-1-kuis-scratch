@@ -738,10 +738,52 @@ body {
   white-space: nowrap;
 }
 
+.sb-stack {
+  border-radius: 5px;
+  margin-top: 3px;
+  margin-bottom: 5px;
+}
+
+.sb-stack::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: -1px;
+  width: 22px;
+  height: 6px;
+  background: #f8fafc;
+  border-radius: 0 0 6px 6px;
+}
+
 .sb-hat {
-  border-radius: 16px 16px 6px 6px;
-  padding-top: 10px;
-  margin-top: 6px;
+  border-radius: 15px 15px 5px 5px;
+  padding-top: 9px;
+  margin-top: 9px;
+}
+
+.sb-hat-dome {
+  position: absolute;
+  top: -7px;
+  left: 12px;
+  width: 25px;
+  height: 9px;
+  border: 1.5px solid rgba(0, 0, 0, 0.18);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: inherit;
+}
+
+.sb-notch-bottom {
+  position: absolute;
+  z-index: 1;
+  left: 18px;
+  bottom: -5px;
+  width: 24px;
+  height: 6px;
+  border-radius: 0 0 5px 5px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-top: 0;
+  background: inherit;
 }
 
 .sb-row {
@@ -802,6 +844,22 @@ body {
   border-radius: 6px 6px 6px 0;
   border: 1.5px solid rgba(0, 0, 0, 0.2);
   min-width: 190px;
+}
+
+.sb-c-head {
+  position: relative;
+  padding-top: 9px;
+}
+
+.sb-c-head::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 16px;
+  width: 22px;
+  height: 6px;
+  border-radius: 0 0 6px 6px;
+  background: #f8fafc;
 }
 
 .sb-c-mid {

@@ -114,6 +114,7 @@ function renderSingleBlock(block) {
   return `
     <div class="sb-block sb-stack sb-cat-${cat}">
       <div class="sb-row">${renderTokens(block.text)}</div>
+      <div class="sb-notch-bottom" aria-hidden="true"></div>
     </div>
   `;
 }
